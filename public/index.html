@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Mzansi Wire — Live South African news RSS reader with dual South Africa and Canada clocks, automatic 10-minute refresh, saved reading list, keyword alerts, and read-aloud audio." />
+  <meta name="theme-color" content="#133a2e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mzansi Wire" />
+  <title>Mzansi Wire — South Africa News Reader</title>
+
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="apple-touch-icon" href="/icons/icon.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Sticky Dual Live Clock Bar (South Africa & Canada) -->
+  <div class="world-clock-bar" role="region" aria-label="Live clocks for South Africa and Canada">
+    <div class="container world-clock-inner">
+      <div class="clock-panel" id="clock-sa-panel">
+        <span class="clock-flag" aria-hidden="true">🇿🇦</span>
+        <div class="clock-meta">
+          <div class="clock-label-row">
+            <span class="clock-country">South Africa</span>
+            <span class="clock-zone-tag">SAST · UTC+2</span>
+          </div>
+          <div class="clock-values">
+            <span class="clock-time" id="clock-sa-time">--:--:--</span>
+            <span class="clock-date" id="clock-sa-date">Loading date...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="clock-center">
+        <span class="clock-diff-badge" id="clock-diff-badge" title="Time difference between South Africa and selected Canadian timezone">SA is ahead</span>
+        <button type="button" class="clock-format-btn" id="btn-time-format" title="Toggle 12-hour or 24-hour time format">24H</button>
+      </div>
+
+      <div class="clock-panel" id="clock-ca-panel">
+        <span class="clock-flag" aria-hidden="true">🇨🇦</span>
+        <div class="clock-meta">
+          <div class="clock-label-row">
+            <span class="clock-country">Canada</span>
+            <label for="canada-tz-select" class="sr-only">Select Canadian Timezone</label>
+            <select id="canada-tz-select" class="clock-tz-select" aria-label="Select Canadian Timezone">
+              <option value="America/Toronto">Eastern (Toronto)</option>
+              <option value="America/Vancouver">Pacific (Vancouver)</option>
+              <option value="America/Edmonton">Mountain (Calgary)</option>
+              <option value="America/Winnipeg">Central (Winnipeg)</option>
+              <option value="America/Halifax">Atlantic (Halifax)</option>
+              <option value="America/St_Johns">Newfoundland</option>
+            </select>
+          </div>
+          <div class="clock-values">
+            <span class="clock-time" id="clock-ca-time">--:--:--</span>
+            <span class="clock-date" id="clock-ca-date">Loading date...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="refresh-progress-track" aria-hidden="true">
+      <div class="refresh-progress-fill" id="refresh-progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- Editorial Masthead -->
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <div class="brand-block">
+        <h1 class="brand-title">
+          <img src="/icons/icon.svg" alt="" class="brand-mark" width="30" height="30" />
+          Mzansi Wire
+        </h1>
+        <p class="brand-tagline">Live South African news aggregator · Auto-refreshes every 10 minutes</p>
+      </div>
+
+      <div class="masthead-actions">
+        <div class="sync-status" id="sync-status" title="Next automatic refresh countdown">
+          <span class="sync-dot" id="sync-dot"></span>
+          <span id="sync-label">Next refresh</span>
+          <span class="sync-countdown" id="sync-countdown">10:00</span>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="btn-refresh" title="Refresh all RSS feeds now">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+          <span>Refresh</span>
+        </button>
+
+        <button type="button" class="btn" id="btn-sources" title="Manage RSS sources and add custom feeds">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 11a9 9 0 0 1 9 9" />
+            <path d="M4 4a16 16 0 0 1 16 16" />
+            <circle cx="5" cy="19" r="1" />
+          </svg>
+          <span>Sources</span>
+        </button>
+
+        <button type="button" class="btn" id="btn-settings" title="Keyword alerts, refresh interval, and preferences">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09c-.658.003-1.25.396-1.51 1z" />
+          </svg>
+          <span>Settings</span>
+        </button>
+
+        <button type="button" class="btn" id="btn-install" title="How to install Mzansi Wire on your phone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="7" y="2" width="10" height="20" rx="2" ry="2" />
+            <line x1="12" y1="18" x2="12.01" y2="18" />
+          </svg>
+          <span>Phone App</span>
+        </button>
+
+        <button type="button" class="btn btn-icon" id="btn-theme" title="Switch theme (Light / Sepia / Dark)" aria-label="Switch theme">
+          <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation & Filtering Toolbar -->
+  <nav class="toolbar-wrap" aria-label="News categories and filters">
+    <div class="container toolbar-inner">
+      <div class="category-strip" id="category-strip">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="filter-row">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input type="search" id="search-input" class="search-input" placeholder="Search headlines, topics, or journalists…" aria-label="Search articles" />
+          <button type="button" id="search-clear" class="search-clear hidden" aria-label="Clear search">&times;</button>
+        </div>
+
+        <div class="toolbar-controls">
+          <label for="source-filter" class="sr-only">Filter by news outlet</label>
+          <select id="source-filter" class="select-compact" aria-label="Filter by news outlet">
+            <option value="all">All Outlets</option>
+          </select>
+
+          <label for="sort-select" class="sr-only">Sort articles</label>
+          <select id="sort-select" class="select-compact" aria-label="Sort articles">
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="source">By Source</option>
+          </select>
+
+          <button type="button" class="chip" id="chip-unread" title="Show only unread articles">Unread</button>
+          <button type="button" class="chip" id="chip-dedup" title="Hide duplicate stories reported by multiple outlets">Group Dupes</button>
+
+          <div class="segmented" role="group" aria-label="Layout view mode">
+            <button type="button" data-view="magazine" class="active" title="Magazine cards view" aria-label="Magazine view">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" />
+              </svg>
+            </button>
+            <button type="button" data-view="list" title="Compact list view" aria-label="List view">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" /><line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
+              </svg>
+            </button>
+            <button type="button" data-view="headlines" title="Headlines ticker view" aria-label="Headlines view">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /><line x1="3" y1="14" x2="21" y2="14" /><line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Feed Area -->
+  <main class="container main-content">
+    <div class="summary-bar">
+      <div id="results-summary">Connecting to South African news feeds…</div>
+      <div class="summary-actions">
+        <span id="last-updated-label"></span>
+        <button type="button" class="text-link-btn" id="btn-mark-all-read">Mark all read</button>
+      </div>
+    </div>
+
+    <div class="feed-grid view-magazine" id="feed-grid" aria-live="polite">
+      <!-- Skeleton placeholders while loading -->
+      <div class="skeleton-card"><div class="skeleton-block sk-img"></div><div class="skeleton-block sk-line short"></div><div class="skeleton-block sk-line tall"></div><div class="skeleton-block sk-line med"></div></div>
+      <div class="skeleton-card"><div class="skeleton-block sk-img"></div><div class="skeleton-block sk-line short"></div><div class="skeleton-block sk-line tall"></div><div class="skeleton-block sk-line med"></div></div>
+      <div class="skeleton-card"><div class="skeleton-block sk-img"></div><div class="skeleton-block sk-line short"></div><div class="skeleton-block sk-line tall"></div><div class="skeleton-block sk-line med"></div></div>
+      <div class="skeleton-card"><div class="skeleton-block sk-img"></div><div class="skeleton-block sk-line short"></div><div class="skeleton-block sk-line tall"></div><div class="skeleton-block sk-line med"></div></div>
+      <div class="skeleton-card"><div class="skeleton-block sk-img"></div><div class="skeleton-block sk-line short"></div><div class="skeleton-block sk-line tall"></div><div class="skeleton-block sk-line med"></div></div>
+      <div class="skeleton-card"><div class="skeleton-block sk-img"></div><div class="skeleton-block sk-line short"></div><div class="skeleton-block sk-line tall"></div><div class="skeleton-block sk-line med"></div></div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>Mzansi Wire aggregates public RSS feeds directly from reputable South African news publishers. All headlines belong to their respective publishers.</div>
+      <div id="footer-stats">0 outlets active</div>
+    </div>
+  </footer>
+
+  <!-- Article Reader Modal -->
+  <div class="modal-backdrop hidden" id="reader-modal" role="dialog" aria-modal="true" aria-labelledby="reader-headline">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div class="reader-toolbar">
+          <button type="button" class="btn btn-icon" id="reader-font-dec" title="Decrease font size">A-</button>
+          <button type="button" class="btn btn-icon" id="reader-font-inc" title="Increase font size">A+</button>
+          <button type="button" class="btn" id="reader-tts-btn" title="Listen to this article summary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <span id="reader-tts-label">Listen</span>
+          </button>
+        </div>
+        <button type="button" class="btn btn-icon" id="reader-close" aria-label="Close reader">&times;</button>
+      </div>
+      <div class="modal-body" id="reader-body">
+        <!-- Populated dynamically -->
+      </div>
+      <div class="modal-footer">
+        <div class="reader-toolbar">
+          <button type="button" class="btn" id="reader-save-btn">Save</button>
+          <button type="button" class="btn" id="reader-share-btn">Share / Copy Link</button>
+        </div>
+        <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" id="reader-open-link">Read Full Story ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sources Manager Modal -->
+  <div class="modal-backdrop hidden" id="sources-modal" role="dialog" aria-modal="true" aria-labelledby="sources-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 class="modal-title" id="sources-modal-title">News Sources & Custom Feeds</h2>
+        <button type="button" class="btn btn-icon" id="sources-close" aria-label="Close sources manager">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-block">
+          <h3 class="section-heading">Add Any Custom RSS Feed</h3>
+          <form class="inline-form" id="add-feed-form">
+            <input type="url" id="custom-feed-url" placeholder="https://example.com/rss" required />
+            <input type="text" id="custom-feed-name" placeholder="Name (optional)" />
+            <button type="submit" class="btn btn-primary">Add Feed</button>
+          </form>
+        </div>
+
+        <div class="section-block">
+          <h3 class="section-heading">South African Publishers</h3>
+          <div class="source-list" id="sources-list"></div>
+        </div>
+
+        <div class="section-block" id="custom-feeds-section">
+          <h3 class="section-heading">Your Custom Feeds</h3>
+          <div class="source-list" id="custom-feeds-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btn-export-opml">Export OPML</button>
+        <button type="button" class="btn btn-primary" id="sources-done">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Keyword Alerts Modal -->
+  <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-panel narrow">
+      <div class="modal-header">
+        <h2 class="modal-title" id="settings-modal-title">Preferences & Keyword Alerts</h2>
+        <button type="button" class="btn btn-icon" id="settings-close" aria-label="Close settings">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-block">
+          <h3 class="section-heading">Keyword Watchlist Alerts</h3>
+          <p style="font-size:0.8rem;color:var(--ink-muted);margin:0 0 10px;">
+            Track topics like <strong>Eskom</strong>, <strong>Rand</strong>, <strong>Springboks</strong>, or <strong>Cape Town</strong>. Matching stories are tagged automatically.
+          </p>
+          <form class="inline-form" id="add-alert-form">
+            <input type="text" id="alert-keyword-input" placeholder="Add keyword (e.g. Eskom)" required />
+            <button type="submit" class="btn btn-primary">Add Alert</button>
+          </form>
+          <div class="tag-cloud" id="alerts-cloud"></div>
+        </div>
+
+        <div class="section-block">
+          <h3 class="section-heading">Display & Sync</h3>
+          <div class="setting-row">
+            <div class="setting-label">
+              <strong>Auto-refresh interval</strong>
+              <span>Default is every 10 minutes</span>
+            </div>
+            <select id="setting-interval" class="select-compact">
+              <option value="5">Every 5 min</option>
+              <option value="10" selected>Every 10 min</option>
+              <option value="15">Every 15 min</option>
+              <option value="30">Every 30 min</option>
+              <option value="0">Manual only</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <strong>Reading theme</strong>
+              <span>Paper light, warm sepia, or dark</span>
+            </div>
+            <select id="setting-theme" class="select-compact">
+              <option value="light">Editorial Light</option>
+              <option value="sepia">Warm Sepia</option>
+              <option value="dark">Charcoal Dark</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <strong>Show images on cards</strong>
+              <span>Turn off to save mobile data</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setting-images" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <h3 class="section-heading">Data & Backup</h3>
+          <div class="inline-form">
+            <button type="button" class="btn" id="btn-export-bookmarks">Export Saved List (JSON)</button>
+            <button type="button" class="btn" id="btn-reset-read">Clear Read History</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span style="font-size:0.75rem;color:var(--ink-muted);">All preferences saved locally on your device.</span>
+        <button type="button" class="btn btn-primary" id="settings-done">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install on Phone Modal -->
+  <div class="modal-backdrop hidden" id="install-modal" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+    <div class="modal-panel narrow">
+      <div class="modal-header">
+        <h2 class="modal-title" id="install-modal-title">Install Mzansi Wire on Your Phone</h2>
+        <button type="button" class="btn btn-icon" id="install-close" aria-label="Close install guide">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="native-install-banner" class="hidden" style="margin-bottom:16px;">
+          <button type="button" class="btn btn-primary" id="btn-native-install" style="width:100%;">Install App Now</button>
+        </div>
+
+        <div class="section-block">
+          <h3 class="section-heading">iPhone / iPad (Safari)</h3>
+          <div class="install-step">
+            <div class="install-num">1</div>
+            <div>Open this app's public URL in <strong>Safari</strong> on your iPhone.</div>
+          </div>
+          <div class="install-step">
+            <div class="install-num">2</div>
+            <div>Tap the <strong>Share</strong> icon (square with arrow pointing up) at the bottom of Safari.</div>
+          </div>
+          <div class="install-step">
+            <div class="install-num">3</div>
+            <div>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</div>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <h3 class="section-heading">Android (Chrome)</h3>
+          <div class="install-step">
+            <div class="install-num">1</div>
+            <div>Open this app's public URL in <strong>Chrome</strong>.</div>
+          </div>
+          <div class="install-step">
+            <div class="install-num">2</div>
+            <div>Tap the <strong>⋮ menu</strong> in the top-right corner and select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span style="font-size:0.75rem;color:var(--ink-muted);">Includes offline caching & full-screen app icon.</span>
+        <button type="button" class="btn btn-primary" id="install-done">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

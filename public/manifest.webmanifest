@@ -1,0 +1,20 @@
+{
+  "name": "Mzansi Wire — South Africa News Reader",
+  "short_name": "Mzansi Wire",
+  "description": "Live South African news RSS reader with dual South Africa & Canada clocks, 10-minute auto-refresh, saved reading list, and read-aloud audio.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f3ed",
+  "theme_color": "#133a2e",
+  "categories": ["news", "magazines"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

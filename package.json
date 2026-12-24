@@ -1,0 +1,13 @@
+{
+  "name": "mzansi-wire-rss",
+  "version": "1.0.0",
+  "description": "Mzansi Wire — South Africa News RSS Reader with dual SA/Canada clocks, 10-minute auto-refresh, PWA offline support, and advanced reading tools.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
