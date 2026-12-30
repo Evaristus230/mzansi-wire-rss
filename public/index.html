@@ -68,6 +68,17 @@
     <div class="refresh-progress-track" aria-hidden="true">
       <div class="refresh-progress-fill" id="refresh-progress-fill"></div>
     </div>
+    <div class="live-meta-strip" id="live-meta-strip" role="region" aria-label="ZAR CAD exchange rate and city weather">
+      <div class="container live-meta-inner">
+        <div class="fx-pill" id="fx-pill" title="Live Canadian Dollar to South African Rand exchange rate">
+          <span class="fx-label">FX</span>
+          <span id="fx-value">1 CAD = — ZAR</span>
+        </div>
+        <div class="weather-strip" id="weather-strip">
+          <span class="weather-placeholder">Loading city weather…</span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Editorial Masthead -->
@@ -155,6 +166,7 @@
 
           <label for="sort-select" class="sr-only">Sort articles</label>
           <select id="sort-select" class="select-compact" aria-label="Sort articles">
+            <option value="mixed" selected>Mixed (Balanced)</option>
             <option value="newest">Newest First</option>
             <option value="oldest">Oldest First</option>
             <option value="source">By Source</option>
@@ -182,11 +194,20 @@
           </div>
         </div>
       </div>
+      <div class="trending-bar" id="trending-bar" aria-label="Trending South African topics">
+        <span class="trending-label">Trending:</span>
+        <span style="font-size:0.74rem;color:var(--ink-muted);">Analyzing live headlines…</span>
+      </div>
     </div>
   </nav>
 
   <!-- Main Feed Area -->
   <main class="container main-content">
+    <div class="new-stories-banner hidden" id="new-stories-banner" role="status" aria-live="polite">
+      <span id="new-stories-text">New stories arrived</span>
+      <button type="button" class="btn btn-primary" id="btn-load-new-stories">Tap to load</button>
+    </div>
+
     <div class="summary-bar">
       <div id="results-summary">Connecting to South African news feeds…</div>
       <div class="summary-actions">
@@ -220,7 +241,7 @@
         <div class="reader-toolbar">
           <button type="button" class="btn btn-icon" id="reader-font-dec" title="Decrease font size">A-</button>
           <button type="button" class="btn btn-icon" id="reader-font-inc" title="Increase font size">A+</button>
-          <button type="button" class="btn" id="reader-tts-btn" title="Listen to this article summary">
+          <button type="button" class="btn" id="reader-tts-btn" title="Listen to this article">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
@@ -228,6 +249,13 @@
             </svg>
             <span id="reader-tts-label">Listen</span>
           </button>
+          <select id="reader-tts-speed" class="select-compact" title="Playback speed" aria-label="Read aloud playback speed">
+            <option value="0.8">0.8×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+          </select>
+          <button type="button" class="btn" id="reader-full-btn" title="Fetch full article text (when supported by publisher)">Full Text</button>
         </div>
         <button type="button" class="btn btn-icon" id="reader-close" aria-label="Close reader">&times;</button>
       </div>
@@ -333,6 +361,34 @@
               <input type="checkbox" id="setting-images" checked />
               <span class="slider"></span>
             </label>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <strong>Live news notifications</strong>
+              <span id="notif-permission-status">Status: Checking…</span>
+            </div>
+            <select id="setting-notif-mode" class="select-compact" aria-label="Notification mode">
+              <option value="off">Off</option>
+              <option value="watchlist">Watchlist only</option>
+              <option value="all">All new news</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <strong>Notification chime</strong>
+              <span>Soft alert sound when fresh news arrives</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setting-sound" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <strong>Test notification</strong>
+              <span>Verify alerts appear on your phone/browser</span>
+            </div>
+            <button type="button" class="btn" id="btn-test-notif">Send Test</button>
           </div>
         </div>
 

@@ -20,12 +20,27 @@
     showImages: true,
     readerFontSize: 16.5,
     unreadOnly: false,
-    groupDupes: false
+    groupDupes: false,
+    ttsSpeed: 1,
+    notifMode: 'off',
+    soundEnabled: false
   };
 
   const DEFAULT_ALERTS = ['Eskom', 'Rand', 'Springboks', 'Cape Town'];
-
   const SA_TZ = 'Africa/Johannesburg';
+
+  const STOP_WORDS = new Set([
+    'the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'over', 'after',
+    'says', 'said', 'will', 'are', 'was', 'were', 'has', 'have', 'had', 'new',
+    'more', 'than', 'about', 'under', 'amid', 'back', 'just', 'out', 'off',
+    'not', 'but', 'all', 'can', 'who', 'why', 'how', 'when', 'where', 'what',
+    'its', 'his', 'her', 'our', 'their', 'your', 'you', 'they', 'them', 'been',
+    'being', 'also', 'two', 'three', 'four', 'five', 'first', 'year', 'years',
+    'day', 'days', 'week', 'month', 'today', 'yesterday', 'report', 'reports',
+    'south', 'africa', 'african', 'breaking', 'news', 'update', 'live', 'rand',
+    'state', 'govt', 'government', 'president', 'minister', 'court', 'police',
+    'million', 'billion', '2026', '2027', '2025', 'christmas', 'watch', 'read'
+  ]);
 
   const state = {
     prefs: loadJson(STORAGE_KEYS.prefs, { ...DEFAULT_PREFS }),
@@ -39,14 +54,18 @@
     customItems: [],
     activeCategory: 'all',
     activeSource: 'all',
-    sortBy: 'newest',
+    sortBy: 'mixed',
     searchQuery: '',
     lastUpdated: null,
     nextRefreshAt: Date.now() + 10 * 60 * 1000,
     isSyncing: false,
     currentArticle: null,
+    currentFullText: null,
+    showingFullText: false,
     deferredInstallPrompt: null,
-    isSpeaking: false
+    isSpeaking: false,
+    pendingData: null,
+    swRegistration: null
   };
 
   const el = (id) => document.getElementById(id);
@@ -274,6 +293,223 @@
   }
 
   // ===========================
+  // LIVE FX & WEATHER (/api/meta)
+  // ===========================
+  async function fetchMeta(force = false) {
+    try {
+      const res = await fetch(force ? '/api/meta?force=1' : '/api/meta');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.fx && data.fx.cadToZar) {
+        el('fx-value').textContent = `1 CAD = R${data.fx.cadToZar.toFixed(2)}`;
+        el('fx-pill').title = `1 CAD = ${data.fx.cadToZar} ZAR · 1 ZAR = ${data.fx.zarToCad} CAD`;
+      }
+      if (Array.isArray(data.weather) && data.weather.length > 0) {
+        el('weather-strip').innerHTML = data.weather
+          .map(
+            (w) =>
+              `<span class="weather-item" title="${escapeHtml(w.name)}: ${escapeHtml(w.label)}">${w.icon} ${escapeHtml(w.name)} <strong>${w.tempC}°C</strong></span>`
+          )
+          .join('');
+      }
+    } catch {
+      // Non-critical strip
+    }
+  }
+
+  // ===========================
+  // SOLID NEWS NOTIFICATIONS
+  // ===========================
+  function updateNotifStatusLabel() {
+    const label = el('notif-permission-status');
+    if (!label) return;
+    if (!('Notification' in window)) {
+      label.textContent = 'Not supported on this browser (in-app banner still works)';
+      return;
+    }
+    const perm = Notification.permission;
+    if (perm === 'granted') label.textContent = 'Status: Allowed ✓';
+    else if (perm === 'denied') label.textContent = 'Status: Blocked in browser settings';
+    else label.textContent = 'Status: Tap selector to allow alerts';
+  }
+
+  function playNotificationChime() {
+    if (!state.prefs.soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [660, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.14);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.14);
+        osc.stop(now + i * 0.14 + 0.26);
+      });
+    } catch {}
+  }
+
+  async function showSystemNotification(title, body, articleId = null, tag = 'mzansi-wire-news') {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    const options = {
+      body,
+      icon: '/icons/icon.svg',
+      badge: '/icons/icon.svg',
+      tag,
+      renotify: true,
+      data: { articleId }
+    };
+    try {
+      const reg = state.swRegistration || (await navigator.serviceWorker?.getRegistration?.());
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return true;
+      }
+    } catch {}
+    try {
+      const n = new Notification(title, options);
+      n.onclick = () => {
+        window.focus();
+        if (articleId) {
+          const item = findItemById(articleId);
+          if (item) openReader(item);
+        }
+        n.close();
+      };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function dispatchNewsNotification(newItems) {
+    if (!newItems || newItems.length === 0) return;
+
+    const watchlistMatches = newItems.filter((i) => getMatchedAlerts(i).length > 0);
+    const mode = state.prefs.notifMode || 'off';
+    const candidates = mode === 'watchlist' ? watchlistMatches : mode === 'all' ? newItems : [];
+
+    if (candidates.length > 0) {
+      playNotificationChime();
+      const first = candidates[0];
+      if (candidates.length === 1) {
+        showSystemNotification(
+          `${first.sourceName} · Breaking News`,
+          first.title,
+          first.id,
+          `mw-${first.id}`
+        );
+      } else {
+        const outlets = [...new Set(candidates.slice(0, 4).map((c) => c.sourceName))].join(', ');
+        const prefix = mode === 'watchlist' ? `${candidates.length} Watchlist Alerts` : `${candidates.length} New SA Stories`;
+        showSystemNotification(
+          prefix,
+          `${first.title} — Also from ${outlets}`,
+          first.id,
+          'mw-batch-news'
+        );
+      }
+    } else if (state.prefs.soundEnabled) {
+      playNotificationChime();
+    }
+  }
+
+  function updatePendingBanner(count) {
+    const banner = el('new-stories-banner');
+    const text = el('new-stories-text');
+    if (count > 0) {
+      text.textContent = `${count} new South African ${count === 1 ? 'story' : 'stories'} arrived`;
+      banner.classList.remove('hidden');
+      document.title = `(${count}) Mzansi Wire — South Africa News Reader`;
+    } else {
+      banner.classList.add('hidden');
+      document.title = 'Mzansi Wire — South Africa News Reader';
+    }
+  }
+
+  function applyPendingStories() {
+    if (!state.pendingData) {
+      updatePendingBanner(0);
+      return;
+    }
+    state.feeds = state.pendingData.feeds;
+    state.items = state.pendingData.items;
+    state.lastUpdated = state.pendingData.lastUpdated;
+    state.pendingData = null;
+    updatePendingBanner(0);
+    renderAll();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ===========================
+  // TRENDING TOPICS EXTRACTOR
+  // ===========================
+  function renderTrendingTopics() {
+    const bar = el('trending-bar');
+    if (!bar) return;
+    const items = getCombinedItems();
+    if (!items.length) return;
+
+    const counts = new Map();
+    const displayCase = new Map();
+
+    for (const item of items.slice(0, 240)) {
+      const seenInTitle = new Set();
+      const tokens = item.title.match(/[A-Za-z][A-Za-z0-9'-]{3,}/g) || [];
+      for (const tok of tokens) {
+        const clean = tok.replace(/'s$/i, '');
+        const lower = clean.toLowerCase();
+        if (lower.length < 4 || STOP_WORDS.has(lower) || seenInTitle.has(lower)) continue;
+        seenInTitle.add(lower);
+        counts.set(lower, (counts.get(lower) || 0) + 1);
+        if (!displayCase.has(lower)) {
+          displayCase.set(lower, clean.charAt(0).toUpperCase() + clean.slice(1));
+        }
+      }
+    }
+
+    const top = Array.from(counts.entries())
+      .filter(([, c]) => c >= 3)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 9);
+
+    const activeLower = state.searchQuery.trim().toLowerCase();
+
+    bar.innerHTML =
+      '<span class="trending-label">Trending:</span>' +
+      top
+        .map(([lower, count]) => {
+          const label = displayCase.get(lower) || lower;
+          const isActive = activeLower === lower;
+          return `<button type="button" class="topic-chip ${isActive ? 'active' : ''}" data-topic="${escapeHtml(label)}">${escapeHtml(label)}<span class="topic-count">${count}</span></button>`;
+        })
+        .join('');
+
+    bar.querySelectorAll('.topic-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const topic = btn.dataset.topic;
+        if (state.searchQuery.trim().toLowerCase() === topic.toLowerCase()) {
+          state.searchQuery = '';
+          el('search-input').value = '';
+          el('search-clear').classList.add('hidden');
+        } else {
+          state.searchQuery = topic;
+          el('search-input').value = topic;
+          el('search-clear').classList.remove('hidden');
+        }
+        renderAll();
+      });
+    });
+  }
+
+  // ===========================
   // FETCHING & SYNCING RSS DATA
   // ===========================
   async function fetchCustomFeeds() {
@@ -311,6 +547,7 @@
     dot.classList.add('syncing');
 
     const prevIds = new Set(state.items.map((i) => i.id));
+    let heldPending = false;
 
     try {
       const endpoint = forceRefresh ? '/api/refresh' : '/api/news';
@@ -318,28 +555,48 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
-      state.feeds = Array.isArray(data.feeds) ? data.feeds : [];
-      state.items = Array.isArray(data.items) ? data.items : [];
-      state.lastUpdated = data.lastUpdated || new Date().toISOString();
+      const incomingFeeds = Array.isArray(data.feeds) ? data.feeds : [];
+      const incomingItems = Array.isArray(data.items) ? data.items : [];
+      const incomingUpdated = data.lastUpdated || new Date().toISOString();
 
       await fetchCustomFeeds();
 
       saveJson(STORAGE_KEYS.cachedNews, {
-        feeds: state.feeds,
-        items: state.items,
-        lastUpdated: state.lastUpdated
+        feeds: incomingFeeds,
+        items: incomingItems,
+        lastUpdated: incomingUpdated
       });
 
-      const newCount = prevIds.size > 0
-        ? state.items.filter((i) => !prevIds.has(i.id)).length
-        : 0;
+      const newItems = prevIds.size > 0
+        ? incomingItems.filter((i) => !prevIds.has(i.id))
+        : [];
+      const newCount = newItems.length;
 
-      if (showFeedback) {
-        showToast(newCount > 0 ? `Updated · ${newCount} new articles` : `Feeds up to date (${state.items.length} stories)`);
-      } else if (newCount > 0) {
-        showToast(`${newCount} new South African stories arrived`);
+      const userIsBusy = !showFeedback && (window.scrollY > 280 || Boolean(state.currentArticle));
+      if (userIsBusy && newCount > 0) {
+        state.pendingData = {
+          feeds: incomingFeeds,
+          items: incomingItems,
+          lastUpdated: incomingUpdated
+        };
+        updatePendingBanner(newCount);
+        heldPending = true;
+        dispatchNewsNotification(newItems);
+      } else {
+        state.feeds = incomingFeeds;
+        state.items = incomingItems;
+        state.lastUpdated = incomingUpdated;
+        state.pendingData = null;
+        updatePendingBanner(0);
+
+        if (showFeedback) {
+          showToast(newCount > 0 ? `Updated · ${newCount} new articles` : `Feeds up to date (${state.items.length} stories)`);
+        } else if (newCount > 0) {
+          showToast(`${newCount} new South African stories arrived`);
+          dispatchNewsNotification(newItems);
+        }
       }
-    } catch (err) {
+    } catch {
       dot.classList.add('offline');
       const cached = loadJson(STORAGE_KEYS.cachedNews, null);
       if (cached && Array.isArray(cached.items) && state.items.length === 0) {
@@ -355,7 +612,7 @@
       refreshBtn.classList.remove('spinning');
       dot.classList.remove('syncing');
       scheduleNextRefresh();
-      renderAll();
+      if (!heldPending) renderAll();
     }
   }
 
@@ -420,7 +677,9 @@
       );
     }
 
-    if (state.sortBy === 'newest') {
+    if (state.sortBy === 'mixed') {
+      list = interleaveBySource(list);
+    } else if (state.sortBy === 'newest') {
       list.sort((a, b) => b.pubTimestamp - a.pubTimestamp);
     } else if (state.sortBy === 'oldest') {
       list.sort((a, b) => a.pubTimestamp - b.pubTimestamp);
@@ -429,6 +688,35 @@
     }
 
     return list;
+  }
+
+  // Round-robin mixer: ensures every row showcases different news outlets
+  function interleaveBySource(items) {
+    if (items.length <= 1) return items;
+    const buckets = new Map();
+    const sorted = [...items].sort((a, b) => b.pubTimestamp - a.pubTimestamp);
+    for (const item of sorted) {
+      if (!buckets.has(item.sourceId)) buckets.set(item.sourceId, []);
+      buckets.get(item.sourceId).push(item);
+    }
+    const queues = Array.from(buckets.values()).sort(
+      (a, b) => b[0].pubTimestamp - a[0].pubTimestamp
+    );
+
+    const mixed = [];
+    let round = 0;
+    let added = true;
+    while (added) {
+      added = false;
+      for (const q of queues) {
+        if (round < q.length) {
+          mixed.push(q[round]);
+          added = true;
+        }
+      }
+      round += 1;
+    }
+    return mixed;
   }
 
   // ===========================
@@ -448,12 +736,13 @@
       { id: 'Business', label: 'Business', count: all.filter((i) => i.category === 'Business').length },
       { id: 'Tech', label: 'Tech', count: all.filter((i) => i.category === 'Tech').length },
       { id: 'Sport', label: 'Sport', count: all.filter((i) => i.category === 'Sport').length },
+      { id: 'Lifestyle', label: 'Lifestyle', count: all.filter((i) => i.category === 'Lifestyle').length },
       { id: 'alerts', label: 'Watchlist', count: alertCount },
       { id: 'saved', label: 'Saved', count: savedCount }
     ];
 
     if (state.customFeeds.length > 0) {
-      defs.splice(7, 0, {
+      defs.splice(8, 0, {
         id: 'Custom',
         label: 'Custom',
         count: all.filter((i) => i.category === 'Custom').length
@@ -654,6 +943,7 @@
   function renderAll() {
     renderCategories();
     renderSourceDropdown();
+    renderTrendingTopics();
     renderFeedGrid();
     el('chip-unread').classList.toggle('active', Boolean(state.prefs.unreadOnly));
     el('chip-dedup').classList.toggle('active', Boolean(state.prefs.groupDupes));
@@ -681,10 +971,14 @@
       return;
     }
     stopSpeech();
+    const spokenBody =
+      state.showingFullText && state.currentFullText && state.currentFullText.length > 0
+        ? state.currentFullText.join(' ')
+        : item.excerpt || item.summary || '';
     const utterance = new SpeechSynthesisUtterance(
-      `${item.title}. Published by ${item.sourceName}. ${item.excerpt || item.summary || ''}`
+      `${item.title}. Published by ${item.sourceName}. ${spokenBody}`
     );
-    utterance.rate = 1.0;
+    utterance.rate = Number(state.prefs.ttsSpeed) || 1;
     utterance.lang = 'en-ZA';
     utterance.onend = () => stopSpeech();
     utterance.onerror = () => stopSpeech();
@@ -699,19 +993,8 @@
     el('reader-save-btn').textContent = isSaved ? 'Saved ✓' : 'Save';
   }
 
-  function openReader(item) {
-    state.currentArticle = item;
-    state.readIds.add(item.id);
-    persistState();
-
-    document.documentElement.style.setProperty('--reader-font-size', `${state.prefs.readerFontSize}px`);
-
-    const alsoCovered =
-      item.alsoCoveredBy && item.alsoCoveredBy.length > 0
-        ? `<p style="font-size:0.82rem;color:var(--accent);font-weight:600;">Also covered by: ${escapeHtml(item.alsoCoveredBy.join(', '))}</p>`
-        : '';
-
-    const paragraphs = (item.excerpt || item.summary || 'Open the publisher website to read the complete story.')
+  function getSummaryParagraphs(item) {
+    return (item.excerpt || item.summary || 'Open the publisher website to read the complete story.')
       .split(/\n{2,}|(?<=\.)\s+(?=[A-Z])/)
       .filter(Boolean)
       .reduce((acc, part, idx) => {
@@ -719,6 +1002,90 @@
         else acc[acc.length - 1] += ` ${part}`;
         return acc;
       }, []);
+  }
+
+  async function toggleFullArticle() {
+    const item = state.currentArticle;
+    if (!item || !item.link) return;
+    const btn = el('reader-full-btn');
+    const prose = el('reader-prose-container');
+    const note = el('reader-status-note');
+    if (!prose) return;
+
+    if (state.showingFullText) {
+      state.showingFullText = false;
+      btn.textContent = 'Full Text';
+      if (note) note.textContent = '';
+      prose.innerHTML = getSummaryParagraphs(item).map((p) => `<p>${escapeHtml(p)}</p>`).join('');
+      return;
+    }
+
+    if (state.currentFullText && state.currentFullText.length > 0) {
+      state.showingFullText = true;
+      btn.textContent = 'Summary';
+      if (note) note.textContent = 'Showing extracted full article text.';
+      prose.innerHTML = state.currentFullText.map((p) => `<p>${escapeHtml(p)}</p>`).join('');
+      return;
+    }
+
+    btn.textContent = 'Loading…';
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/api/article?url=${encodeURIComponent(item.link)}`);
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.paragraphs) && data.paragraphs.length > 0) {
+        state.currentFullText = data.paragraphs;
+        state.showingFullText = true;
+        btn.textContent = 'Summary';
+        if (note) note.textContent = `Full article extracted (~${data.readMinutes || 2} min read, ${data.wordCount || 0} words).`;
+        prose.innerHTML = data.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('');
+      } else {
+        btn.textContent = 'Full Text';
+        if (note) note.textContent = 'Publisher restricted full text extraction — showing RSS summary. Use "Read Full Story ↗" below.';
+        showToast('Publisher blocked full text — showing summary');
+      }
+    } catch {
+      btn.textContent = 'Full Text';
+      showToast('Could not fetch full article text');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function openReader(item) {
+    state.currentArticle = item;
+    state.currentFullText = null;
+    state.showingFullText = false;
+    state.readIds.add(item.id);
+    persistState();
+
+    document.documentElement.style.setProperty('--reader-font-size', `${state.prefs.readerFontSize}px`);
+    const fullBtn = el('reader-full-btn');
+    if (fullBtn) {
+      fullBtn.textContent = 'Full Text';
+      fullBtn.disabled = false;
+    }
+
+    const related = Array.isArray(item.relatedArticles) ? item.relatedArticles : [];
+    const clusterHtml =
+      related.length > 0
+        ? `<div class="related-cluster">
+            <h4>Also Covered By ${related.length} Other ${related.length === 1 ? 'Outlet' : 'Outlets'}</h4>
+            ${related
+              .map(
+                (r) => `
+              <a class="related-link" href="${escapeHtml(r.link)}" target="_blank" rel="noopener noreferrer">
+                <span class="source-swatch" style="background:${escapeHtml(r.sourceColor || '#133a2e')}"></span>
+                <strong>${escapeHtml(r.sourceName)}</strong>
+                <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.title)}</span>
+                <span style="color:var(--ink-muted);font-size:0.74rem;">↗</span>
+              </a>`
+              )
+              .join('')}
+          </div>`
+        : '';
+
+    const paragraphs = getSummaryParagraphs(item);
 
     el('reader-body').innerHTML = `
       ${item.image ? `<img src="${escapeHtml(item.image)}" alt="" class="reader-hero" onerror="this.remove()" />` : ''}
@@ -740,10 +1107,11 @@
         <span>🇨🇦 <strong>Canada:</strong> ${formatShortStamp(item.pubDate, state.prefs.canadaTz)}</span>
         <span>(${formatRelativeTime(item.pubTimestamp)})</span>
       </div>
-      ${alsoCovered}
-      <div class="reader-prose">
+      <div class="reader-status-note" id="reader-status-note"></div>
+      <div class="reader-prose" id="reader-prose-container">
         ${paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
       </div>
+      ${clusterHtml}
     `;
 
     el('reader-open-link').href = item.link || '#';
@@ -756,6 +1124,8 @@
     stopSpeech();
     el('reader-modal').classList.add('hidden');
     state.currentArticle = null;
+    state.currentFullText = null;
+    state.showingFullText = false;
   }
 
   // ===========================
@@ -767,11 +1137,17 @@
       .map((f) => {
         const enabled = !state.disabledFeeds.has(f.id);
         const st = f.status;
-        const statusHtml = st
-          ? st.ok
-            ? `<span class="source-status-ok">● ${st.count} items · ${st.latencyMs}ms</span>`
-            : `<span class="source-status-err">● Offline (${escapeHtml(st.error || 'err')})</span>`
-          : '';
+        let statusHtml = '';
+        if (st) {
+          if (!st.ok) {
+            statusHtml = `<span class="source-status-err">● Offline (${escapeHtml(st.error || 'err')})</span>`;
+          } else if (st.isStale) {
+            const ageText = st.newestItemAt ? formatRelativeTime(Date.parse(st.newestItemAt)) : 'stale';
+            statusHtml = `<span class="source-status-stale">● ${st.count} items · Stale (${escapeHtml(ageText)})</span>`;
+          } else {
+            statusHtml = `<span class="source-status-ok">● ${st.count} items · ${st.latencyMs}ms</span>`;
+          }
+        }
         return `
         <div class="source-row">
           <div class="source-row-info">
@@ -1052,7 +1428,19 @@
       el('settings-modal').classList.remove('hidden');
     };
     const closeSettings = () => el('settings-modal').classList.add('hidden');
-    el('btn-settings').addEventListener('click', openSettings);
+    const syncSettingsModalFields = () => {
+      el('setting-interval').value = String(state.prefs.refreshMinutes);
+      el('setting-theme').value = state.prefs.theme;
+      el('setting-images').checked = Boolean(state.prefs.showImages);
+      if (el('setting-notif-mode')) el('setting-notif-mode').value = state.prefs.notifMode || 'off';
+      if (el('setting-sound')) el('setting-sound').checked = Boolean(state.prefs.soundEnabled);
+      updateNotifStatusLabel();
+    };
+    el('btn-settings').addEventListener('click', () => {
+      syncSettingsModalFields();
+      renderAlerts();
+      el('settings-modal').classList.remove('hidden');
+    });
     el('settings-close').addEventListener('click', closeSettings);
     el('settings-done').addEventListener('click', closeSettings);
     el('settings-modal').addEventListener('click', (e) => {
@@ -1073,6 +1461,72 @@
       persistState();
       renderFeedGrid();
     });
+
+    if (el('setting-notif-mode')) {
+      el('setting-notif-mode').addEventListener('change', async (e) => {
+        const mode = e.target.value;
+        if (mode !== 'off' && 'Notification' in window && Notification.permission === 'default') {
+          try {
+            const perm = await Notification.requestPermission();
+            if (perm !== 'granted') {
+              showToast('Notifications blocked — in-app banner alerts still work');
+            } else {
+              showToast('Live notifications enabled!');
+            }
+          } catch {}
+        }
+        state.prefs.notifMode = mode;
+        persistState();
+        updateNotifStatusLabel();
+      });
+    }
+
+    if (el('setting-sound')) {
+      el('setting-sound').addEventListener('change', (e) => {
+        state.prefs.soundEnabled = e.target.checked;
+        persistState();
+        if (e.target.checked) playNotificationChime();
+      });
+    }
+
+    if (el('btn-test-notif')) {
+      el('btn-test-notif').addEventListener('click', async () => {
+        if ('Notification' in window && Notification.permission === 'default') {
+          try {
+            await Notification.requestPermission();
+          } catch {}
+        }
+        updateNotifStatusLabel();
+        playNotificationChime();
+        const sent = await showSystemNotification(
+          'Mzansi Wire · Test Alert',
+          'Notifications are working! You will be alerted instantly as South African news drops.',
+          state.items[0]?.id || null,
+          'mw-test'
+        );
+        showToast(sent ? 'Test notification sent!' : 'In-app toast shown (allow browser notifications for popups)');
+      });
+    }
+
+    if (el('btn-load-new-stories')) {
+      el('btn-load-new-stories').addEventListener('click', applyPendingStories);
+    }
+
+    if (el('reader-tts-speed')) {
+      el('reader-tts-speed').value = String(state.prefs.ttsSpeed || 1);
+      el('reader-tts-speed').addEventListener('change', (e) => {
+        state.prefs.ttsSpeed = Number(e.target.value) || 1;
+        persistState();
+        if (state.isSpeaking && state.currentArticle) {
+          stopSpeech();
+          toggleSpeech(state.currentArticle);
+        }
+      });
+    }
+
+    if (el('reader-full-btn')) {
+      el('reader-full-btn').addEventListener('click', toggleFullArticle);
+    }
 
     el('add-alert-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1144,7 +1598,65 @@
 
   function registerServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((reg) => {
+          state.swRegistration = reg;
+        })
+        .catch(() => {});
+
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'OPEN_ARTICLE' && event.data.articleId) {
+          const item = findItemById(event.data.articleId);
+          if (item) openReader(item);
+        }
+      });
+    }
+  }
+
+  // Instant push stream (Server-Sent Events) so notifications fire as soon as news drops
+  function connectLiveStream() {
+    if (!('EventSource' in window)) return;
+    try {
+      const es = new EventSource('/api/stream');
+      es.addEventListener('news', (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          const freshItems = Array.isArray(payload.newItems) ? payload.newItems : [];
+          if (freshItems.length === 0) return;
+
+          const existingIds = new Set(state.items.map((i) => i.id));
+          const trulyNew = freshItems.filter((i) => !existingIds.has(i.id));
+          if (trulyNew.length === 0) return;
+
+          const merged = [...trulyNew, ...state.items];
+          const userIsBusy = window.scrollY > 280 || Boolean(state.currentArticle);
+          if (userIsBusy) {
+            state.pendingData = {
+              feeds: payload.feeds || state.feeds,
+              items: merged,
+              lastUpdated: payload.lastUpdated || new Date().toISOString()
+            };
+            updatePendingBanner(trulyNew.length);
+          } else {
+            state.items = merged;
+            if (payload.feeds) state.feeds = payload.feeds;
+            state.lastUpdated = payload.lastUpdated || new Date().toISOString();
+            renderAll();
+          }
+          showToast(`${trulyNew.length} breaking ${trulyNew.length === 1 ? 'story' : 'stories'} just dropped`);
+          dispatchNewsNotification(trulyNew);
+        } catch {}
+      });
+    } catch {}
+  }
+
+  function handleDeepLink() {
+    const params = new URLSearchParams(window.location.search);
+    const openId = params.get('open');
+    if (openId) {
+      const item = findItemById(openId);
+      if (item) openReader(item);
     }
   }
 
@@ -1155,7 +1667,10 @@
     updateClocks();
     setInterval(updateClocks, 1000);
     registerServiceWorker();
-    fetchNews(false, false);
+    fetchMeta(false);
+    setInterval(() => fetchMeta(false), 15 * 60 * 1000);
+    fetchNews(false, false).then(() => handleDeepLink());
+    connectLiveStream();
   }
 
   init();

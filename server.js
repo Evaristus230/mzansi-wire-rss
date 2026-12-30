@@ -13,10 +13,11 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const CACHE_FILE = path.join(DATA_DIR, 'cache.json');
 const REFRESH_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
-const MAX_ITEMS_PER_FEED = 30;
+const MAX_ITEMS_PER_FEED = 22;
+const MAX_TOTAL_ITEMS = 420;
 const FETCH_TIMEOUT_MS = 12000;
 
-// Verified live reputable South African news RSS feeds
+// 24 verified live reputable South African news RSS feeds
 const DEFAULT_FEEDS = [
   {
     id: 'news24',
@@ -59,6 +60,26 @@ const DEFAULT_FEEDS = [
     color: '#0f766e'
   },
   {
+    id: 'sowetanlive',
+    name: 'SowetanLIVE',
+    shortName: 'SWT',
+    url: 'https://www.sowetanlive.co.za/arc/outboundfeeds/rss/',
+    site: 'https://www.sowetanlive.co.za',
+    category: 'General',
+    description: 'Iconic South African daily news & current affairs',
+    color: '#991b1b'
+  },
+  {
+    id: 'googlenews-sa',
+    name: 'Google News SA',
+    shortName: 'GNS',
+    url: 'https://news.google.com/rss?hl=en-ZA&gl=ZA&ceid=ZA:en',
+    site: 'https://news.google.com/?hl=en-ZA&gl=ZA&ceid=ZA:en',
+    category: 'General',
+    description: 'Aggregated top breaking headlines across South Africa',
+    color: '#2563eb'
+  },
+  {
     id: 'iol-news',
     name: 'IOL News',
     shortName: 'IOL',
@@ -67,6 +88,56 @@ const DEFAULT_FEEDS = [
     category: 'General',
     description: 'Independent Online South Africa news',
     color: '#1d4ed8'
+  },
+  {
+    id: 'citizen',
+    name: 'The Citizen',
+    shortName: 'CTZ',
+    url: 'https://www.citizen.co.za/feed/',
+    site: 'https://www.citizen.co.za',
+    category: 'General',
+    description: 'Daily South African breaking & local news',
+    color: '#334155'
+  },
+  {
+    id: 'thesouthafrican',
+    name: 'The South African',
+    shortName: 'TSA',
+    url: 'https://www.thesouthafrican.com/feed/',
+    site: 'https://www.thesouthafrican.com',
+    category: 'General',
+    description: 'National news, lifestyle & expat updates',
+    color: '#047857'
+  },
+  {
+    id: 'sanews',
+    name: 'SAnews.gov.za',
+    shortName: 'SAN',
+    url: 'https://www.sanews.gov.za/rss.xml',
+    site: 'https://www.sanews.gov.za',
+    category: 'General',
+    description: 'Official South African Government News Agency',
+    color: '#14532d'
+  },
+  {
+    id: 'businesslive',
+    name: 'BusinessLIVE',
+    shortName: 'BL',
+    url: 'https://www.businesslive.co.za/arc/outboundfeeds/rss/',
+    site: 'https://www.businesslive.co.za',
+    category: 'Business',
+    description: 'Home of Business Day & Financial Mail',
+    color: '#1e3a8a'
+  },
+  {
+    id: 'fin24',
+    name: 'Fin24',
+    shortName: 'F24',
+    url: 'https://www.news24.com/fin24/rss',
+    site: 'https://www.news24.com/fin24',
+    category: 'Business',
+    description: 'Markets, economy & personal finance from News24',
+    color: '#0f766e'
   },
   {
     id: 'businesstech',
@@ -109,6 +180,46 @@ const DEFAULT_FEEDS = [
     color: '#4338ca'
   },
   {
+    id: 'iol-tech',
+    name: 'IOL Tech',
+    shortName: 'IT',
+    url: 'https://rss.iol.io/iol/technology',
+    site: 'https://iol.co.za/technology/',
+    category: 'Tech',
+    description: 'Technology, digital trends & telecoms in SA',
+    color: '#1d4ed8'
+  },
+  {
+    id: 'stuff',
+    name: 'Stuff SA',
+    shortName: 'STF',
+    url: 'https://stuff.co.za/feed/',
+    site: 'https://stuff.co.za',
+    category: 'Tech',
+    description: 'Gadgets, tech reviews & innovation in South Africa',
+    color: '#0284c7'
+  },
+  {
+    id: 'memeburn',
+    name: 'Memeburn',
+    shortName: 'MB',
+    url: 'https://memeburn.com/feed/',
+    site: 'https://memeburn.com',
+    category: 'Tech',
+    description: 'Tech culture & digital business news',
+    color: '#475569'
+  },
+  {
+    id: 'ventureburn',
+    name: 'Ventureburn',
+    shortName: 'VB',
+    url: 'https://ventureburn.com/feed/',
+    site: 'https://ventureburn.com',
+    category: 'Tech',
+    description: 'South African startup & venture capital news',
+    color: '#ea580c'
+  },
+  {
     id: 'iol-sport',
     name: 'IOL Sport',
     shortName: 'SPT',
@@ -119,14 +230,34 @@ const DEFAULT_FEEDS = [
     color: '#9a3412'
   },
   {
-    id: 'citizen',
-    name: 'The Citizen',
-    shortName: 'CTZ',
-    url: 'https://www.citizen.co.za/feed/',
-    site: 'https://www.citizen.co.za',
-    category: 'General',
-    description: 'Daily South African breaking & local news',
-    color: '#334155'
+    id: 'sarugbymag',
+    name: 'SA Rugby Mag',
+    shortName: 'SRM',
+    url: 'https://www.sarugbymag.co.za/feed/',
+    site: 'https://www.sarugbymag.co.za',
+    category: 'Sport',
+    description: 'Springboks, URC & South African rugby news',
+    color: '#166534'
+  },
+  {
+    id: 'capetownetc',
+    name: 'Cape {town} Etc',
+    shortName: 'CTE',
+    url: 'https://www.capetownetc.com/feed/',
+    site: 'https://www.capetownetc.com',
+    category: 'Lifestyle',
+    description: 'Cape Town news, culture, food & lifestyle',
+    color: '#0d9488'
+  },
+  {
+    id: 'iol-lifestyle',
+    name: 'IOL Lifestyle',
+    shortName: 'LFS',
+    url: 'https://rss.iol.io/iol/lifestyle',
+    site: 'https://iol.co.za/lifestyle/',
+    category: 'Lifestyle',
+    description: 'Culture, travel, health & lifestyle across SA',
+    color: '#be123c'
   }
 ];
 
@@ -507,14 +638,23 @@ function enrichDuplicates(items) {
   const seen = new Map();
   for (const item of items) {
     const words = item.dedupKey.split(' ').filter((w) => w.length > 3);
-    const key = words.slice(0, 5).join(' ');
+    const key = words.slice(0, 4).join(' ');
     item.alsoCoveredBy = [];
+    item.relatedArticles = [];
     if (words.length >= 3 && key) {
       const prev = seen.get(key);
       if (prev && prev.sourceId !== item.sourceId) {
         item.duplicateOf = prev.id;
         if (!prev.alsoCoveredBy.includes(item.sourceName)) {
           prev.alsoCoveredBy.push(item.sourceName);
+          prev.relatedArticles.push({
+            id: item.id,
+            sourceName: item.sourceName,
+            sourceColor: item.sourceColor,
+            title: item.title,
+            link: item.link,
+            pubDate: item.pubDate
+          });
         }
       } else if (!prev) {
         seen.set(key, item);
@@ -522,6 +662,118 @@ function enrichDuplicates(items) {
     }
   }
   return items;
+}
+
+const STALE_THRESHOLD_MS = 24 * 60 * 60 * 1000;
+
+const WEATHER_CITIES = [
+  { id: 'jhb', name: 'Joburg', country: 'ZA', lat: -26.2041, lon: 28.0473 },
+  { id: 'cpt', name: 'Cape Town', country: 'ZA', lat: -33.9249, lon: 18.4241 },
+  { id: 'dur', name: 'Durban', country: 'ZA', lat: -29.8587, lon: 31.0218 },
+  { id: 'tor', name: 'Toronto', country: 'CA', lat: 43.6532, lon: -79.3832 },
+  { id: 'van', name: 'Vancouver', country: 'CA', lat: 49.2827, lon: -123.1207 }
+];
+
+const META_TTL_MS = 15 * 60 * 1000;
+let metaCache = {
+  fetchedAt: 0,
+  fx: null,
+  weather: []
+};
+
+function mapWeatherCode(code) {
+  if (code === 0) return { label: 'Clear', icon: '☀️' };
+  if (code <= 3) return { label: 'Cloudy', icon: '⛅' };
+  if (code <= 48) return { label: 'Fog', icon: '🌫️' };
+  if (code <= 57) return { label: 'Drizzle', icon: '🌦️' };
+  if (code <= 67) return { label: 'Rain', icon: '🌧️' };
+  if (code <= 77) return { label: 'Snow', icon: '❄️' };
+  if (code <= 82) return { label: 'Showers', icon: '🌧️' };
+  if (code <= 86) return { label: 'Snow', icon: '🌨️' };
+  return { label: 'Storm', icon: '⛈️' };
+}
+
+async function fetchMeta(force = false) {
+  if (!force && metaCache.fetchedAt && Date.now() - metaCache.fetchedAt < META_TTL_MS) {
+    return metaCache;
+  }
+
+  let fx = metaCache.fx;
+  let weather = metaCache.weather;
+
+  const [fxRes, weatherRes] = await Promise.allSettled([
+    fetchUrl('https://open.er-api.com/v6/latest/CAD'),
+    fetchUrl(
+      `https://api.open-meteo.com/v1/forecast?latitude=${WEATHER_CITIES.map((c) => c.lat).join(',')}&longitude=${WEATHER_CITIES.map((c) => c.lon).join(',')}&current=temperature_2m,weather_code&timezone=auto`
+    )
+  ]);
+
+  if (fxRes.status === 'fulfilled') {
+    try {
+      const parsed = JSON.parse(fxRes.value);
+      const rate = Number(parsed?.rates?.ZAR);
+      if (Number.isFinite(rate) && rate > 0) {
+        fx = {
+          cadToZar: Number(rate.toFixed(2)),
+          zarToCad: Number((1 / rate).toFixed(4)),
+          updatedAt: parsed.time_last_update_utc || new Date().toISOString()
+        };
+      }
+    } catch {}
+  }
+
+  if (weatherRes.status === 'fulfilled') {
+    try {
+      const parsed = JSON.parse(weatherRes.value);
+      const list = Array.isArray(parsed) ? parsed : [parsed];
+      weather = WEATHER_CITIES.map((city, idx) => {
+        const cur = list[idx]?.current;
+        if (!cur || !Number.isFinite(cur.temperature_2m)) return null;
+        const info = mapWeatherCode(Number(cur.weather_code) || 0);
+        return {
+          id: city.id,
+          name: city.name,
+          country: city.country,
+          tempC: Math.round(cur.temperature_2m),
+          label: info.label,
+          icon: info.icon
+        };
+      }).filter(Boolean);
+    } catch {}
+  }
+
+  metaCache = {
+    fetchedAt: Date.now(),
+    updatedAt: new Date().toISOString(),
+    fx,
+    weather
+  };
+  return metaCache;
+}
+
+function extractArticleParagraphs(html) {
+  let clean = (html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<(nav|header|footer|aside|form)[\s\S]*?<\/\1>/gi, ' ');
+
+  const articleMatch = clean.match(/<article(?:\s[^>]*)?>([\s\S]*?)<\/article>/i);
+  const mainMatch = clean.match(/<main(?:\s[^>]*)?>([\s\S]*?)<\/main>/i);
+  const scope = articleMatch ? articleMatch[1] : mainMatch ? mainMatch[1] : clean;
+
+  const pRegex = /<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/gi;
+  const paragraphs = [];
+  let m;
+  while ((m = pRegex.exec(scope)) !== null) {
+    const text = stripHtml(m[1]);
+    if (text.length >= 65 && !/^(cookie|subscribe|sign up|already a subscriber|read more:|share this|follow us|copyright)/i.test(text)) {
+      paragraphs.push(text);
+    }
+    if (paragraphs.length >= 24) break;
+  }
+  return paragraphs;
 }
 
 async function refreshAllFeeds(force = false) {
@@ -540,12 +792,16 @@ async function refreshAllFeeds(force = false) {
         try {
           const xml = await fetchUrl(feed.url);
           const parsed = parseRssOrAtom(xml, feed);
+          const newestTs = parsed.reduce((max, item) => Math.max(max, item.pubTimestamp || 0), 0);
+          const isStale = newestTs > 0 && Date.now() - newestTs > STALE_THRESHOLD_MS;
           statuses[feed.id] = {
             id: feed.id,
             name: feed.name,
             ok: true,
             count: parsed.length,
             latencyMs: Date.now() - t0,
+            newestItemAt: newestTs > 0 ? new Date(newestTs).toISOString() : null,
+            isStale,
             checkedAt: new Date().toISOString()
           };
           return parsed;
@@ -557,6 +813,8 @@ async function refreshAllFeeds(force = false) {
             error: err.message,
             count: 0,
             latencyMs: Date.now() - t0,
+            newestItemAt: null,
+            isStale: true,
             checkedAt: new Date().toISOString()
           };
           return [];
@@ -578,13 +836,17 @@ async function refreshAllFeeds(force = false) {
       }
     }
 
+    const previousIds = new Set(cacheState.items.map((i) => i.id));
     let merged = Array.from(byId.values());
+    let newItems = [];
     if (merged.length === 0 && cacheState.items.length > 0) {
-      // Preserve last good cache if completely offline
       merged = cacheState.items;
     } else {
       merged.sort((a, b) => b.pubTimestamp - a.pubTimestamp);
-      merged = enrichDuplicates(merged).slice(0, 260);
+      merged = enrichDuplicates(merged).slice(0, MAX_TOTAL_ITEMS);
+      if (previousIds.size > 0) {
+        newItems = merged.filter((i) => !previousIds.has(i.id));
+      }
     }
 
     const nowIso = new Date().toISOString();
@@ -598,8 +860,19 @@ async function refreshAllFeeds(force = false) {
     };
 
     saveCacheToDisk();
+    if (newItems.length > 0) {
+      broadcastSse('news', {
+        newItems: newItems.slice(0, 20),
+        count: newItems.length,
+        lastUpdated: nowIso,
+        feeds: DEFAULT_FEEDS.map((f) => ({
+          ...f,
+          status: statuses[f.id] || null
+        }))
+      });
+    }
     console.log(
-      `[${nowIso}] Refreshed ${DEFAULT_FEEDS.length} feeds → ${merged.length} articles (${cacheState.fetchDurationMs}ms)`
+      `[${nowIso}] Refreshed ${DEFAULT_FEEDS.length} feeds → ${merged.length} articles (+${newItems.length} new, ${cacheState.fetchDurationMs}ms)`
     );
     return cacheState;
   })().finally(() => {
@@ -754,6 +1027,53 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (pathname === '/api/meta') {
+      const force = reqUrl.searchParams.get('force') === '1';
+      const meta = await fetchMeta(force);
+      return sendJson(res, 200, {
+        ok: true,
+        fx: meta.fx,
+        weather: meta.weather,
+        updatedAt: meta.updatedAt || null
+      });
+    }
+
+    if (pathname === '/api/article') {
+      const targetUrl = reqUrl.searchParams.get('url') || '';
+      if (!targetUrl) {
+        return sendJson(res, 400, { ok: false, error: 'Missing url parameter' });
+      }
+      try {
+        const html = await fetchUrl(targetUrl);
+        const paragraphs = extractArticleParagraphs(html);
+        const wordCount = paragraphs.join(' ').split(/\s+/).filter(Boolean).length;
+        if (paragraphs.length === 0) {
+          return sendJson(res, 200, { ok: false, reason: 'No extractable paragraphs', paragraphs: [] });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          paragraphs,
+          wordCount,
+          readMinutes: Math.max(1, Math.round(wordCount / 200))
+        });
+      } catch (err) {
+        return sendJson(res, 200, { ok: false, reason: err.message || 'Blocked', paragraphs: [] });
+      }
+    }
+
+    if (pathname === '/api/stream') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'Access-Control-Allow-Origin': '*'
+      });
+      res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, time: new Date().toISOString() })}\n\n`);
+      sseClients.add(res);
+      req.on('close', () => sseClients.delete(res));
+      return;
+    }
+
     return serveStatic(req, res, pathname);
   } catch (err) {
     console.error(`Error handling ${pathname}:`, err.message);
@@ -761,14 +1081,43 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+const sseClients = new Set();
+function broadcastSse(eventName, payload) {
+  if (sseClients.size === 0) return;
+  const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(frame);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
 loadCacheFromDisk();
+
+// Keep SSE connections alive behind Render/proxy timeouts
+setInterval(() => {
+  for (const client of sseClients) {
+    try {
+      client.write(': ping\n\n');
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}, 25000);
 
 server.listen(PORT, () => {
   console.log(`Mzansi Wire RSS Reader listening on http://localhost:${PORT}`);
   // Initial fetch immediately on startup
   refreshAllFeeds().catch((err) => console.error('Initial refresh failed:', err.message));
-  // Background auto-refresh every 10 minutes
+  fetchMeta().catch((err) => console.warn('Initial meta fetch failed:', err.message));
+  // Fast background check every 2 minutes so instant push notifications fire as news drops
   setInterval(() => {
     refreshAllFeeds().catch((err) => console.error('Scheduled refresh failed:', err.message));
-  }, REFRESH_INTERVAL_MS);
+  }, 2 * 60 * 1000);
+  // Refresh FX & city weather every 15 minutes
+  setInterval(() => {
+    fetchMeta(true).catch(() => {});
+  }, 15 * 60 * 1000);
 });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mzansi-wire-v1';
+const CACHE_NAME = 'mzansi-wire-v3';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -34,8 +34,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Network-first for live news API with cached fallback for offline reading
-  if (url.pathname.startsWith('/api/news')) {
+  // Network-first for live news & meta API with cached fallback for offline reading
+  if (url.pathname.startsWith('/api/news') || url.pathname.startsWith('/api/meta')) {
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -48,7 +48,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Skip caching other dynamic API calls
   if (url.pathname.startsWith('/api/')) return;
 
   // Stale-while-revalidate for static app shell
@@ -64,6 +63,30 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => cached);
       return cached || fetchPromise;
+    })
+  );
+});
+
+// Handle tapping a news notification on phone or desktop
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetArticleId = event.notification.data?.articleId || null;
+  const targetUrl = targetArticleId ? `/?open=${encodeURIComponent(targetArticleId)}` : '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if (targetArticleId) {
+            client.postMessage({ type: 'OPEN_ARTICLE', articleId: targetArticleId });
+          }
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
     })
   );
 });
